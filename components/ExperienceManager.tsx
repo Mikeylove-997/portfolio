@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import type { Experience } from "@/lib/experience";
-import type { Industry } from "@/lib/experience";
 import ExperienceForm from "@/components/ExperienceForm";
 import type {
   ExperienceFieldErrors,

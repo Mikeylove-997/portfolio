@@ -185,21 +185,41 @@ Shared display and admin components, one job per file, all driven by props (disp
 
 ## Run with Docker
 
+### Prerequisites
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and running. Everything else (Node 20, Postgres 16) comes from the containers.
+
+### 1. Configure
+
 ```bash
 cp .env.example .env      # placeholders work as-is; optionally add a GEMINI_API_KEY
+```
+
+`.env` is gitignored — no real passwords or keys are ever committed.
+
+### 2. Start
+
+```bash
 docker compose up --build # builds the app, starts postgres + app
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The stack has two services:
+Open [http://localhost:3000](http://localhost:3000). On every start the app container:
+
+1. Waits until the `db` healthcheck (`pg_isready`) passes.
+2. Runs `prisma migrate deploy` — applies all committed migrations.
+3. Runs the seed — reads `data/experience.json`, creating Companies, Roles, and ordered Highlights (safe to run twice; nothing is duplicated).
+4. Starts the Next.js app on port 3000.
+
+The stack has two services:
 
 - **db** — `postgres:16` with a named volume (`db-data`) so data survives restarts, and a `pg_isready` healthcheck. Credentials come from `.env` (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`) — placeholders only in `.env.example`. Published on host port **5433** (`5433:5432`) so it doesn't clash with a local Postgres on 5432.
-- **app** — the Next.js app on port 3000, built from the `Dockerfile` (Node 20, multi-stage). It starts only after the db is healthy and receives `DATABASE_URL` pointing at the db service. On every start it runs `prisma migrate deploy`, then the seed, then `next start`. `GEMINI_API_KEY` and `GEMINI_MODEL` are passed through when present — without them the app still starts and the assistant runs in keyword mode.
+- **app** — the Next.js app, built from the `Dockerfile` (Node 20, multi-stage). It starts only after the db is healthy and receives `DATABASE_URL` pointing at the db service. `GEMINI_API_KEY` and `GEMINI_MODEL` are passed through when present — **without them the app still starts and the assistant works in keyword mode.**
 
-Stop everything:
+### 3. Stop and reset
 
 ```bash
-docker compose down            # stops and removes containers; db-data volume survives
-docker compose down -v         # also deletes the database volume
+docker compose down            # stops and removes containers; the db-data volume survives
+docker compose down -v         # RESET — also deletes the database volume; the next up re-migrates and re-seeds
 ```
 
 Check the database container is healthy:
@@ -209,7 +229,7 @@ docker compose ps              # STATUS should show (healthy) for db
 docker compose exec db pg_isready -U portfolio -d portfolio   # should print "accepting connections"
 ```
 
-Note: the containerized app writes data inside the container filesystem (`data/*.json`), so changes made while running in Docker are not persisted across rebuilds — only the PostgreSQL volume persists.
+Note: the containerized app writes JSON features (projects, blogs, contacts, Q&A) inside the container filesystem, so those changes are not persisted across rebuilds — only the PostgreSQL volume persists.
 
 ## Database
 
@@ -217,9 +237,9 @@ Work history lives in PostgreSQL via Prisma 7 (schema in `prisma/schema.prisma`,
 
 Three related models:
 
-- **Company** — `id`, `name` (unique), `industry`, `createdAt`. Has many **Roles**.
-- **Role** — `id`, `title`, `location` (optional), `startDate` (first of the month), `endDate` (optional — null means current role), `companyId` FK, `createdAt`, `updatedAt`. Belongs to one **Company**, has many **Highlights**. A Company that still has Roles cannot be deleted (`ON DELETE RESTRICT`).
-- **Highlight** — `id`, `text`, `position` (ordering), `roleId` FK. Belongs to one **Role**; deleting a Role deletes its Highlights (`ON DELETE CASCADE`).
+- **Company** — `id`, `name` (unique), `industry`, `createdAt`. **Has many Roles**.
+- **Role** — `id`, `title`, `location` (optional), `startDate` (first of the month), `endDate` (optional — null means current role), `createdAt`, `updatedAt`. **Belongs to one Company** via the `companyId` foreign key, and **has many Highlights**. A Company that still has Roles cannot be deleted (`ON DELETE RESTRICT`).
+- **Highlight** — `id`, `text`, `position` (ordering), `createdAt`. **Belongs to one Role** via the `roleId` foreign key; deleting a Role deletes its Highlights (`ON DELETE CASCADE`).
 
 A single shared client is exported from `lib/prisma.ts` (driver-adapter setup with `@prisma/adapter-pg`; generated client lives in `app/generated/prisma`, gitignored).
 
@@ -233,6 +253,34 @@ npx prisma generate  # regenerate the client after schema changes
 ```
 
 The seed (`prisma/seed.ts`) reads `data/experience.json`, creates Companies (reusing one when the name repeats), Roles (dates parsed to the first of the month, UTC) and ordered Highlights. Entries without a `startDate` are skipped. It is safe to run twice — existing companies and roles are detected and not duplicated.
+
+### Work history API
+
+Responses nest the related records alongside the flat fields the pages use: `companyRecord` (`{ id, name, industry }`) and `highlightRecords` (`[{ id, text, position }]`, ordered by `position`).
+
+| Endpoint | Purpose | Responses |
+| --- | --- | --- |
+| `GET /api/experience` | List entries (sorted: current roles first, then newest) | `200` JSON array |
+| `POST /api/experience` | Create an entry | `201` entry, `400` field errors |
+| `GET /api/experience/[id]` | Fetch one entry | `200` entry, `404` if missing |
+| `PUT /api/experience/[id]` | Update an entry | `200` updated, `400` field errors, `404` if missing |
+| `DELETE /api/experience/[id]` | Delete an entry | `204` on success, `404` if missing |
+| `GET /api/companies` | Companies from the relation's company side — each with its roles and a highlight count per role | `200` JSON array |
+
+Examples:
+
+```bash
+curl -i http://localhost:3000/api/experience/<id>
+# 200 — flat fields plus "companyRecord" and "highlightRecords"
+
+curl -i http://localhost:3000/api/companies
+# 200 — every company with nested "roles": [{ id, title, startDate, endDate, highlightCount }]
+
+curl -i -X POST http://localhost:3000/api/experience \
+  -H "Content-Type: application/json" \
+  -d '{"company":"Test Co","title":"QA Tester","location":"Remote","startDate":"2024-05","endDate":null,"industry":"Tech","highlights":["Wrote test plans"]}'
+# 201 with nested companyRecord/highlightRecords; 400 with field errors on invalid input
+```
 
 ## Setup
 

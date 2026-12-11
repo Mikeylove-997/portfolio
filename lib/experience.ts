@@ -29,6 +29,11 @@ export type ExperienceInput = {
   highlights: string[];
 };
 
+export type ExperienceWithRecords = Experience & {
+  companyRecord: { id: string; name: string; industry: string };
+  highlightRecords: { id: string; text: string; position: number }[];
+};
+
 function fromDate(month: string): Date {
   const [year, m] = month.split("-").map(Number);
   return new Date(Date.UTC(year, m - 1, 1));
@@ -46,11 +51,11 @@ type RoleWithRelations = {
   location: string | null;
   startDate: Date;
   endDate: Date | null;
-  company: { name: string; industry: string };
-  highlights: { text: string }[];
+  company: { id: string; name: string; industry: string };
+  highlights: { id: string; text: string; position: number }[];
 };
 
-function toExperience(role: RoleWithRelations): Experience {
+function toExperience(role: RoleWithRelations): ExperienceWithRecords {
   return {
     id: role.id,
     company: role.company.name,
@@ -60,6 +65,16 @@ function toExperience(role: RoleWithRelations): Experience {
     endDate: role.endDate ? toDateStr(role.endDate) : null,
     industry: role.company.industry as Industry,
     highlights: role.highlights.map((highlight) => highlight.text),
+    companyRecord: {
+      id: role.company.id,
+      name: role.company.name,
+      industry: role.company.industry,
+    },
+    highlightRecords: role.highlights.map((highlight) => ({
+      id: highlight.id,
+      text: highlight.text,
+      position: highlight.position,
+    })),
   };
 }
 
