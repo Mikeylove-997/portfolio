@@ -34,6 +34,9 @@ yarn-error.log*
 .env*
 !.env.example
 
+# generated prisma client (run npx prisma generate)
+app/generated
+
 # assistant question log (visitor data, never commit)
 data/assistant-log.jsonl
 

@@ -192,8 +192,8 @@ docker compose up --build # builds the app, starts postgres + app
 
 Open [http://localhost:3000](http://localhost:3000). The stack has two services:
 
-- **db** — `postgres:16` with a named volume (`db-data`) so data survives restarts, and a `pg_isready` healthcheck. Credentials come from `.env` (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`) — placeholders only in `.env.example`.
-- **app** — the Next.js app on port 3000, built from the `Dockerfile` (Node 20, multi-stage). It starts only after the db is healthy and receives `DATABASE_URL` pointing at the db service. `GEMINI_API_KEY` and `GEMINI_MODEL` are passed through when present — without them the app still starts and the assistant runs in keyword mode.
+- **db** — `postgres:16` with a named volume (`db-data`) so data survives restarts, and a `pg_isready` healthcheck. Credentials come from `.env` (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`) — placeholders only in `.env.example`. Published on host port **5433** (`5433:5432`) so it doesn't clash with a local Postgres on 5432.
+- **app** — the Next.js app on port 3000, built from the `Dockerfile` (Node 20, multi-stage). It starts only after the db is healthy and receives `DATABASE_URL` pointing at the db service. On every start it runs `prisma migrate deploy`, then the seed, then `next start`. `GEMINI_API_KEY` and `GEMINI_MODEL` are passed through when present — without them the app still starts and the assistant runs in keyword mode.
 
 Stop everything:
 
@@ -210,6 +210,29 @@ docker compose exec db pg_isready -U portfolio -d portfolio   # should print "ac
 ```
 
 Note: the containerized app writes data inside the container filesystem (`data/*.json`), so changes made while running in Docker are not persisted across rebuilds — only the PostgreSQL volume persists.
+
+## Database
+
+Work history lives in PostgreSQL via Prisma 7 (schema in `prisma/schema.prisma`, connection string in `DATABASE_URL`, wired through `prisma.config.ts`).
+
+Three related models:
+
+- **Company** — `id`, `name` (unique), `industry`, `createdAt`. Has many **Roles**.
+- **Role** — `id`, `title`, `location` (optional), `startDate` (first of the month), `endDate` (optional — null means current role), `companyId` FK, `createdAt`, `updatedAt`. Belongs to one **Company**, has many **Highlights**. A Company that still has Roles cannot be deleted (`ON DELETE RESTRICT`).
+- **Highlight** — `id`, `text`, `position` (ordering), `roleId` FK. Belongs to one **Role**; deleting a Role deletes its Highlights (`ON DELETE CASCADE`).
+
+A single shared client is exported from `lib/prisma.ts` (driver-adapter setup with `@prisma/adapter-pg`; generated client lives in `app/generated/prisma`, gitignored).
+
+Commands:
+
+```bash
+npm run db:migrate   # prisma migrate dev — create/apply a migration locally
+npm run db:deploy    # prisma migrate deploy — apply committed migrations (what Docker runs)
+npm run db:seed      # prisma db seed — seeds from data/experience.json
+npx prisma generate  # regenerate the client after schema changes
+```
+
+The seed (`prisma/seed.ts`) reads `data/experience.json`, creates Companies (reusing one when the name repeats), Roles (dates parsed to the first of the month, UTC) and ordered Highlights. Entries without a `startDate` are skipped. It is safe to run twice — existing companies and roles are detected and not duplicated.
 
 ## Setup
 
