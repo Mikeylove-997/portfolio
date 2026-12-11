@@ -105,14 +105,14 @@ Projects are no longer hardcoded — they live in [`data/projects.json`](data/pr
 | `PUT /api/projects/[slug]` | Update a project | `200` updated, `400` field errors, `404` if missing |
 | `DELETE /api/projects/[slug]` | Delete a project | `204` on success, `404` if missing |
 
-## Experience: Full CRUD (`data/experience.json`)
+## Experience: Full CRUD (PostgreSQL via Prisma)
 
-Employment history lives in [`data/experience.json`](data/experience.json) and is the **single source of job information** for the site and the assistant (the `## Experience —` sections were removed from `data/background.md`):
+Employment history lives in PostgreSQL through Prisma (models: `Company` → `Role` → `Highlight`, see [Database](#database)) and is the **single source of job information** for the site and the assistant. `data/experience.json` is only the seed source now — the app never reads or writes it at runtime:
 
-- **Public** — `/about-me` shows an "Experience" timeline under the intro, and `/experience` is a dedicated page with the same timeline — both loaded live from `GET /api/experience`, sorted newest first with current roles at top. Entries without a start date stay hidden from the public pages until filled in.
-- **Entry shape** — `id` (generated), `company`, `title`, `location`, `startDate` (`"YYYY-MM"`), `endDate` (`"YYYY-MM"` or `null` for a current role), `industry` (one of `Banking`, `Tech`, `Retail`, `Consulting`, `Other`), `highlights` and `skills` (lists).
-- **Admin** (`/admin/experience`) — `ExperienceForm` + `ExperienceAdminList` coordinated by `ExperienceManager`; highlights and skills are entered one per line; dates use a month picker; deleting asks for confirmation first. Reuses `FieldError`, `ConfirmDeleteButton`, and `AdminPageHeader`.
-- **Validation** (server-side, `lib/experience.ts`): company and title required; dates must be `YYYY-MM` if present; end date can't be before the start date; industry must be an allowed value.
+- **Public** — `/about-me` shows an "Experience" timeline under the intro, and `/experience` is a dedicated page with the same timeline — both loaded live from `GET /api/experience`, sorted newest first with current roles at top.
+- **Entry shape** — `id` (Role id), `company` and `industry` (from the related Company), `title`, `location`, `startDate` (`"YYYY-MM"`), `endDate` (`"YYYY-MM"` or `null` for a current role), and `highlights` (ordered by position). Skills are no longer stored.
+- **Admin** (`/admin/experience`) — `ExperienceForm` + `ExperienceAdminList` coordinated by `ExperienceManager`; highlights are entered one per line; dates use a month picker; deleting asks for confirmation first. Reuses `FieldError`, `ConfirmDeleteButton`, and `AdminPageHeader`.
+- **Validation** (server-side, `lib/experience.ts`, runs before any write): company, title, and start date required; dates must be `YYYY-MM`; end date can't be before the start date; highlights must be non-empty strings; industry must be an allowed value. Creates and updates run in a single Prisma transaction — invalid input creates nothing.
 
 | Endpoint | Purpose | Responses |
 | --- | --- | --- |

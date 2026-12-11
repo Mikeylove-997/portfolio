@@ -220,12 +220,8 @@ async function buildDocs(): Promise<Doc[]> {
   }
 
   for (const role of roles) {
-    const dates = role.startDate
-      ? formatExperienceDates(role)
-      : "Dates not set yet";
-    const headline = role.title
-      ? `${role.title} at ${role.company}`
-      : role.company;
+    const dates = formatExperienceDates(role);
+    const headline = `${role.title} at ${role.company}`;
     docs.push({
       source: {
         type: "experience",
@@ -236,18 +232,17 @@ async function buildDocs(): Promise<Doc[]> {
       answer: `${headline} (${dates})`,
       context: [
         `Company: ${role.company}`,
-        `Title: ${role.title || "Not set yet"}`,
+        `Title: ${role.title}`,
         `Location: ${role.location || "Not set yet"}`,
         `Industry: ${role.industry}`,
         `Dates: ${dates}`,
         `Highlights: ${role.highlights.join("; ") || "None listed yet"}`,
-        `Skills: ${role.skills.join(", ") || "None listed yet"}`,
       ].join("\n"),
       titleTokens: contentTokens(
         [role.company, role.title, role.industry].join(" ")
       ),
       bodyTokens: contentTokens(
-        [...role.highlights, ...role.skills, role.location].join(" ")
+        [...role.highlights, role.location].join(" ")
       ),
     });
   }

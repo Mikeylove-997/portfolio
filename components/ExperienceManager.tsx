@@ -19,7 +19,6 @@ export function toFormState(entry: Experience): ExperienceFormState {
     endDateText: entry.endDate ?? "",
     industry: entry.industry,
     highlightsText: entry.highlights.join("\n"),
-    skillsText: entry.skills.join("\n"),
   };
 }
 
@@ -31,7 +30,6 @@ const EMPTY_FORM: ExperienceFormState = {
   endDateText: "",
   industry: "Banking",
   highlightsText: "",
-  skillsText: "",
 };
 
 export default function ExperienceManager() {
@@ -82,10 +80,6 @@ export default function ExperienceManager() {
       endDate: form.endDateText || null,
       industry: form.industry,
       highlights: form.highlightsText
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean),
-      skills: form.skillsText
         .split("\n")
         .map((line) => line.trim())
         .filter(Boolean),

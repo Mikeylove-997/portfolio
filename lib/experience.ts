@@ -1,6 +1,4 @@
-import { promises as fs } from "node:fs";
-import { randomUUID } from "node:crypto";
-import path from "node:path";
+import { prisma } from "@/lib/prisma";
 import { INDUSTRIES } from "@/lib/experience-shared";
 import type { Industry } from "@/lib/experience-shared";
 
@@ -19,7 +17,6 @@ export type Experience = {
   endDate: string | null;
   industry: Industry;
   highlights: string[];
-  skills: string[];
 };
 
 export type ExperienceInput = {
@@ -30,29 +27,46 @@ export type ExperienceInput = {
   endDate: string | null;
   industry: Industry;
   highlights: string[];
-  skills: string[];
 };
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "experience.json");
-
-export async function getAllExperience(): Promise<Experience[]> {
-  try {
-    const parsed = JSON.parse(await fs.readFile(DATA_FILE, "utf8"));
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+function fromDate(month: string): Date {
+  const [year, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, m - 1, 1));
 }
 
-export async function getExperienceById(id: string): Promise<Experience | null> {
-  const entries = await getAllExperience();
-  return entries.find((entry) => entry.id === id) ?? null;
+function toDateStr(date: Date): string {
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
 }
 
-function isDated(entry: Experience): boolean {
-  return entry.startDate !== "";
+type RoleWithRelations = {
+  id: string;
+  title: string;
+  location: string | null;
+  startDate: Date;
+  endDate: Date | null;
+  company: { name: string; industry: string };
+  highlights: { text: string }[];
+};
+
+function toExperience(role: RoleWithRelations): Experience {
+  return {
+    id: role.id,
+    company: role.company.name,
+    title: role.title,
+    location: role.location ?? "",
+    startDate: toDateStr(role.startDate),
+    endDate: role.endDate ? toDateStr(role.endDate) : null,
+    industry: role.company.industry as Industry,
+    highlights: role.highlights.map((highlight) => highlight.text),
+  };
 }
+
+const includeCompanyAndHighlights = {
+  company: true,
+  highlights: { orderBy: { position: "asc" as const } },
+};
 
 function isCurrent(entry: Experience): boolean {
   return entry.endDate === null;
@@ -64,12 +78,6 @@ function byStartDesc(a: Experience, b: Experience): number {
 
 export function sortExperience(entries: Experience[]): Experience[] {
   return [...entries].sort((a, b) => {
-    if (isDated(a) !== isDated(b)) {
-      return isDated(a) ? -1 : 1;
-    }
-    if (!isDated(a)) {
-      return 0;
-    }
     if (isCurrent(a) !== isCurrent(b)) {
       return isCurrent(a) ? -1 : 1;
     }
@@ -77,73 +85,93 @@ export function sortExperience(entries: Experience[]): Experience[] {
   });
 }
 
+export async function getAllExperience(): Promise<Experience[]> {
+  const roles = await prisma.role.findMany({
+    include: includeCompanyAndHighlights,
+  });
+  return sortExperience(roles.map(toExperience));
+}
+
+export async function getExperienceById(id: string): Promise<Experience | null> {
+  const role = await prisma.role.findUnique({
+    where: { id },
+    include: includeCompanyAndHighlights,
+  });
+  return role ? toExperience(role) : null;
+}
+
 export async function addExperience(
   input: ExperienceInput
 ): Promise<Experience> {
-  const entries = await getAllExperience();
+  return prisma.$transaction(async (tx) => {
+    const company = await tx.company.upsert({
+      where: { name: input.company },
+      update: {},
+      create: { name: input.company, industry: input.industry },
+    });
 
-  const entry: Experience = {
-    id: randomUUID(),
-    company: input.company.trim(),
-    title: input.title.trim(),
-    location: input.location.trim(),
-    startDate: input.startDate,
-    endDate: input.endDate,
-    industry: input.industry,
-    highlights: input.highlights,
-    skills: input.skills,
-  };
+    const role = await tx.role.create({
+      data: {
+        title: input.title,
+        location: input.location || null,
+        startDate: fromDate(input.startDate),
+        endDate: input.endDate ? fromDate(input.endDate) : null,
+        companyId: company.id,
+        highlights: {
+          create: input.highlights.map((text, position) => ({ text, position })),
+        },
+      },
+      include: includeCompanyAndHighlights,
+    });
 
-  entries.push(entry);
-
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(entries, null, 2), "utf8");
-
-  return entry;
+    return toExperience(role);
+  });
 }
 
 export async function updateExperience(
   id: string,
   input: ExperienceInput
 ): Promise<Experience | null> {
-  const entries = await getAllExperience();
-  const index = entries.findIndex((entry) => entry.id === id);
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.role.findUnique({ where: { id } });
+    if (!existing) {
+      return null;
+    }
 
-  if (index === -1) {
-    return null;
-  }
+    const company = await tx.company.upsert({
+      where: { name: input.company },
+      update: {},
+      create: { name: input.company, industry: input.industry },
+    });
 
-  const updated: Experience = {
-    ...entries[index],
-    company: input.company.trim(),
-    title: input.title.trim(),
-    location: input.location.trim(),
-    startDate: input.startDate,
-    endDate: input.endDate,
-    industry: input.industry,
-    highlights: input.highlights,
-    skills: input.skills,
-  };
+    await tx.highlight.deleteMany({ where: { roleId: id } });
 
-  entries[index] = updated;
+    const role = await tx.role.update({
+      where: { id },
+      data: {
+        title: input.title,
+        location: input.location || null,
+        startDate: fromDate(input.startDate),
+        endDate: input.endDate ? fromDate(input.endDate) : null,
+        companyId: company.id,
+        highlights: {
+          create: input.highlights.map((text, position) => ({ text, position })),
+        },
+      },
+      include: includeCompanyAndHighlights,
+    });
 
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(entries, null, 2), "utf8");
-
-  return updated;
+    return toExperience(role);
+  });
 }
 
 export async function deleteExperience(id: string): Promise<boolean> {
-  const entries = await getAllExperience();
-  const remaining = entries.filter((entry) => entry.id !== id);
-
-  if (remaining.length === entries.length) {
+  const existing = await prisma.role.findUnique({ where: { id } });
+  if (!existing) {
     return false;
   }
 
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(remaining, null, 2), "utf8");
-
+  await prisma.role.delete({ where: { id } });
   return true;
 }
 
@@ -176,7 +204,9 @@ export function validateExperienceInput(body: unknown): {
 
   const startDateValue =
     typeof source.startDate === "string" ? source.startDate.trim() : "";
-  if (startDateValue && !DATE_PATTERN.test(startDateValue)) {
+  if (!startDateValue) {
+    errors.startDate = "Start date is required.";
+  } else if (!DATE_PATTERN.test(startDateValue)) {
     errors.startDate = "Start date must be in YYYY-MM format.";
   }
 
@@ -200,25 +230,21 @@ export function validateExperienceInput(body: unknown): {
     errors.endDate = "End date can't be before the start date.";
   }
 
-  const parseOptionalList = (value: unknown, label: string): string[] | null => {
-    if (value === undefined) {
-      return [];
+  let highlights: string[] = [];
+  if (source.highlights !== undefined) {
+    if (!Array.isArray(source.highlights)) {
+      errors.highlights = "Highlights must be a list.";
+    } else {
+      highlights = source.highlights as string[];
+      if (
+        highlights.some(
+          (item) => typeof item !== "string" || item.trim().length === 0
+        )
+      ) {
+        errors.highlights = "Highlights must be non-empty strings.";
+      }
     }
-    if (!Array.isArray(value)) {
-      errors[label] = label === "highlights"
-        ? "Highlights must be a list."
-        : "Skills must be a list.";
-      return null;
-    }
-    const cleaned = value
-      .filter((item): item is string => typeof item === "string")
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
-    return cleaned;
-  };
-
-  const highlights = parseOptionalList(source.highlights, "highlights");
-  const skills = parseOptionalList(source.skills, "skills");
+  }
 
   if (Object.keys(errors).length > 0) {
     return { input: null, errors };
@@ -232,8 +258,7 @@ export function validateExperienceInput(body: unknown): {
       startDate: startDateValue,
       endDate: endDateValue,
       industry: industry as Industry,
-      highlights: highlights ?? [],
-      skills: skills ?? [],
+      highlights: highlights.map((item) => item.trim()),
     },
     errors,
   };

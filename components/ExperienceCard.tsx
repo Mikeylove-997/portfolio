@@ -1,4 +1,3 @@
-import TechTags from "@/components/TechTags";
 import { formatExperienceDates } from "@/lib/experience";
 import type { Experience } from "@/lib/experience";
 
@@ -20,7 +19,6 @@ export default function ExperienceCard({ entry }: { entry: Experience }) {
           ))}
         </ul>
       ) : null}
-      {entry.skills.length > 0 ? <TechTags tags={entry.skills} /> : null}
     </article>
   );
 }

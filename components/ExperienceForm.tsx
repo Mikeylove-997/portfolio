@@ -12,7 +12,6 @@ export type ExperienceFormState = {
   endDateText: string;
   industry: Industry;
   highlightsText: string;
-  skillsText: string;
 };
 
 export type ExperienceFieldErrors = {
@@ -23,7 +22,6 @@ export type ExperienceFieldErrors = {
   endDate?: string;
   industry?: string;
   highlights?: string;
-  skills?: string;
 };
 
 export default function ExperienceForm({
@@ -151,20 +149,6 @@ export default function ExperienceForm({
             }
           />
           <FieldError message={fieldErrors.highlights} />
-        </div>
-        <div className="field">
-          <label htmlFor="experience-skills">Skills (one per line)</label>
-          <textarea
-            id="experience-skills"
-            name="skills"
-            rows={4}
-            placeholder={"Client advisory\nFinancial analysis"}
-            value={form.skillsText}
-            onChange={(event) =>
-              onChange({ ...form, skillsText: event.target.value })
-            }
-          />
-          <FieldError message={fieldErrors.skills} />
         </div>
         <button type="submit" disabled={sending}>
           {sending
