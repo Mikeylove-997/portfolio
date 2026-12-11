@@ -183,6 +183,34 @@ Shared display and admin components, one job per file, all driven by props (disp
 | `ChatWidget` / `ChatMessage` / `ChatInput` / `StarterQuestions` | Floating assistant chat (LocalStorage history) | every public page |
 | `ApiContactForm` / `contact-form` | The two contact forms (API call / Server Action) | `/contact-me`, `/contact-me-server-form`, `/projects/[slug]` |
 
+## Run with Docker
+
+```bash
+cp .env.example .env      # placeholders work as-is; optionally add a GEMINI_API_KEY
+docker compose up --build # builds the app, starts postgres + app
+```
+
+Open [http://localhost:3000](http://localhost:3000). The stack has two services:
+
+- **db** — `postgres:16` with a named volume (`db-data`) so data survives restarts, and a `pg_isready` healthcheck. Credentials come from `.env` (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`) — placeholders only in `.env.example`.
+- **app** — the Next.js app on port 3000, built from the `Dockerfile` (Node 20, multi-stage). It starts only after the db is healthy and receives `DATABASE_URL` pointing at the db service. `GEMINI_API_KEY` and `GEMINI_MODEL` are passed through when present — without them the app still starts and the assistant runs in keyword mode.
+
+Stop everything:
+
+```bash
+docker compose down            # stops and removes containers; db-data volume survives
+docker compose down -v         # also deletes the database volume
+```
+
+Check the database container is healthy:
+
+```bash
+docker compose ps              # STATUS should show (healthy) for db
+docker compose exec db pg_isready -U portfolio -d portfolio   # should print "accepting connections"
+```
+
+Note: the containerized app writes data inside the container filesystem (`data/*.json`), so changes made while running in Docker are not persisted across rebuilds — only the PostgreSQL volume persists.
+
 ## Setup
 
 ```bash
