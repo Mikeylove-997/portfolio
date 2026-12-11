@@ -7,8 +7,15 @@
     "startDate": "2022-07",
     "endDate": "2022-11",
     "industry": "Banking",
-    "highlights": [],
-    "skills": []
+    "highlights": [
+      "Managed a portfolio of 2,500+ business clients, advising 20+ high-value accounts with $500K+ in investment products and",
+      "implementing process improvements that reduced account setup time by 20%."
+    ],
+    "skills": [
+      "Process Improvement",
+      "Relationship Management",
+      "Financial Analysis"
+    ]
   },
   {
     "id": "d70d2f2e-8aa6-4ebf-b7d3-00408ddf412b",
@@ -18,40 +25,29 @@
     "startDate": "2019-08",
     "endDate": "2020-01",
     "industry": "Tech",
-    "highlights": [],
-    "skills": []
-  },
-  {
-    "id": "a143520c-cc2d-4a7d-9852-24e8fd60b02e",
-    "company": "Infosys",
-    "title": "Technology Associate",
-    "location": "",
-    "startDate": "",
-    "endDate": null,
-    "industry": "Consulting",
-    "highlights": [],
-    "skills": []
-  },
-  {
-    "id": "03b0c727-e938-4e3b-af6c-12804b413887",
-    "company": "Lululemon",
-    "title": "",
-    "location": "",
-    "startDate": "",
-    "endDate": null,
-    "industry": "Retail",
-    "highlights": [],
-    "skills": []
+    "highlights": [
+      "Provide customer support and troubleshooting for Apple devices, explaining technical features to guide the customer choice.",
+      "Translate product features into customer-centric recommendations, contributing to a 10% increase in conversion rate."
+    ],
+    "skills": [
+      "Product Analysis, technical support"
+    ]
   },
   {
     "id": "ccd7183b-0e9e-4dfd-986d-d804c9e5c6ca",
     "company": "BMO (Bank of Montreal)",
     "title": "Personal Banker",
-    "location": "",
+    "location": "Vancouver, BC, Canada",
     "startDate": "2023-04",
     "endDate": "2023-09",
     "industry": "Banking",
-    "highlights": [],
-    "skills": []
+    "highlights": [
+      "Analyzed customer segments to tailor product recommendations and financial strategies for 30+ clients.",
+      "• Supported $1M+ in approved financing by translating client requirements into structured lending strategies, balancing risk,",
+      "compliance, and user needs."
+    ],
+    "skills": [
+      "Client Advisory, Financial Analysis, Risk Management"
+    ]
   }
 ]
